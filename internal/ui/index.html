@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>IFB Daily Status Agent — Configuration</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text);
+    }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 20px; flex-wrap: wrap; gap: 12px;
+    }
+    h1 { margin: 0; font-size: 1.4rem; }
+    .badge {
+      padding: 6px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 600;
+      background: #1e293b; border: 1px solid var(--border);
+    }
+    .badge.running { border-color: var(--ok); color: var(--ok); }
+    .badge.stopped { border-color: var(--muted); color: var(--muted); }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px; margin-bottom: 18px;
+    }
+    .card h2 { margin: 0 0 14px; font-size: 1.05rem; color: #cbd5e1; }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+    }
+    .full { grid-column: 1 / -1; }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 5px; }
+    input[type="text"], input[type="email"], input[type="password"], input[type="time"], input[type="number"], input[type="url"], select {
+      width: 100%; padding: 9px 11px; border-radius: 8px;
+      border: 1px solid var(--border); background: #0f172a; color: var(--text);
+      font-size: 0.92rem;
+    }
+    .row-checks { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; padding-top: 6px; }
+    .chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.9rem; color: var(--text); }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+    button {
+      padding: 10px 16px; border-radius: 8px; border: 0; cursor: pointer;
+      font-weight: 600; font-size: 0.9rem; color: #fff; background: var(--accent);
+    }
+    button:hover { background: var(--accent-hover); }
+    button.secondary { background: #334155; }
+    button.secondary:hover { background: #475569; }
+    button.danger { background: var(--err); }
+    button.ok { background: #16a34a; }
+    .msg { margin-top: 10px; font-size: 0.9rem; min-height: 20px; }
+    .msg.error { color: var(--err); }
+    .msg.success { color: var(--ok); }
+    pre {
+      background: #020617; border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; max-height: 220px; overflow: auto; font-size: 0.8rem; color: #cbd5e1;
+      margin: 0;
+    }
+    .inline-tools { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+    .hint { font-size: 0.78rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>IFB Daily Status Agent</h1>
+        <div class="hint" id="baseDirHint">Portable configuration &amp; control panel</div>
+      </div>
+      <div class="badge stopped" id="statusBadge">Checking...</div>
+    </header>
+
+    <form id="cfgForm">
+      <div class="card">
+        <h2>Profile &amp; Google Chat Connection</h2>
+        <div class="grid">
+          <div>
+            <label for="name">Name</label>
+            <input id="name" type="text" placeholder="Your Name" />
+          </div>
+          <div>
+            <label for="email_id">Email ID</label>
+            <input id="email_id" type="email" placeholder="you@company.com" />
+          </div>
+          <div>
+            <label for="oauth_client_id">OAuth 2.0 Client ID</label>
+            <input id="oauth_client_id" type="text" required />
+          </div>
+          <div>
+            <label for="oauth_client_secret">OAuth 2.0 Client Secret</label>
+            <input id="oauth_client_secret" type="password" required />
+          </div>
+          <div class="full">
+            <div class="inline-tools">
+              <input id="secretJsonFile" type="file" accept=".json" style="width:auto;" />
+              <span class="hint">Optional: import downloaded <code>client_secret_*.json</code> to auto-fill Client ID &amp; Secret</span>
+            </div>
+          </div>
+          <div>
+            <label for="space_chat_id">Space Chat ID</label>
+            <input id="space_chat_id" type="text" placeholder="spaces/AAQANHyHZ4w" required />
+          </div>
+          <div>
+            <label for="json_token_file">JSON Token Path</label>
+            <input id="json_token_file" type="text" required />
+            <div class="inline-tools">
+              <button type="button" class="secondary" id="authBtn">Authorize OAuth Token</button>
+              <span class="hint" id="tokenStatus">Checking token...</span>
+            </div>
+          </div>
+          <div class="full">
+            <label for="webhook_link">Webhook Link (Optional, for tight Space formatting)</label>
+            <input id="webhook_link" type="url" placeholder="https://chat.googleapis.com/v1/spaces/.../messages?key=...&amp;token=..." />
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Schedule &amp; Timing</h2>
+        <div class="grid">
+          <div>
+            <label for="morning_status_time">Morning Status Time</label>
+            <input id="morning_status_time" type="time" required />
+          </div>
+          <div>
+            <label for="noon_status_time">Noon Status Time</label>
+            <input id="noon_status_time" type="time" required />
+          </div>
+          <div>
+            <label for="eod_status_time">EOD Status Time</label>
+            <input id="eod_status_time" type="time" required />
+          </div>
+          <div>
+            <label for="snooze_interval_minutes">Snooze Interval (minutes)</label>
+            <input id="snooze_interval_minutes" type="number" min="1" max="60" required />
+          </div>
+          <div>
+            <label for="fallback_time_minutes">Fallback Time (minutes)</label>
+            <input id="fallback_time_minutes" type="number" min="1" max="60" required />
+          </div>
+          <div>
+            <label for="timezone">Time Zone</label>
+            <input id="timezone" list="tzList" type="text" required />
+            <datalist id="tzList">
+              <option value="Asia/Kolkata"></option>
+              <option value="UTC"></option>
+              <option value="America/New_York"></option>
+              <option value="America/Los_Angeles"></option>
+              <option value="Europe/London"></option>
+              <option value="Asia/Singapore"></option>
+            </datalist>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Behavior, Formatting &amp; Logging</h2>
+        <div class="grid">
+          <div>
+            <label>Text Checks</label>
+            <div class="row-checks">
+              <label class="chk"><input type="checkbox" id="grammar_check" /> Grammar Check</label>
+              <label class="chk"><input type="checkbox" id="rephrase_check" /> Rephrase Check</label>
+            </div>
+          </div>
+          <div>
+            <label>Task Default Priority</label>
+            <div class="row-checks">
+              <label class="chk"><input type="checkbox" name="prio" value="H" /> H</label>
+              <label class="chk"><input type="checkbox" name="prio" value="M" /> M</label>
+              <label class="chk"><input type="checkbox" name="prio" value="L" /> L</label>
+            </div>
+          </div>
+          <div>
+            <label>Ask for Next Day Schedule</label>
+            <div class="row-checks">
+              <label class="chk"><input type="radio" name="ask_next" value="yes" /> Yes</label>
+              <label class="chk"><input type="radio" name="ask_next" value="no" /> No</label>
+            </div>
+          </div>
+          <div>
+            <label>Background Run</label>
+            <div class="row-checks">
+              <label class="chk"><input type="radio" name="bg_run" value="enable" /> Enable (keep running in Task Manager)</label>
+              <label class="chk"><input type="radio" name="bg_run" value="disable" /> Disable (stop when UI closes)</label>
+            </div>
+          </div>
+          <div class="full">
+            <label for="log_location">Log Location</label>
+            <input id="log_location" type="text" required />
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="submit">Save Configuration</button>
+        <button type="button" class="ok" id="startBtn">Save &amp; Start Agent</button>
+        <button type="button" class="danger" id="stopBtn">Stop Agent</button>
+      </div>
+      <div class="msg" id="feedback"></div>
+    </form>
+
+    <div class="card" style="margin-top:18px;">
+      <h2>Runtime &amp; Error Logs</h2>
+      <pre id="logBox">Loading logs...</pre>
+    </div>
+  </div>
+
+  <script>
+    const prioBoxes = Array.from(document.querySelectorAll('input[name="prio"]'));
+    prioBoxes.forEach(box => {
+      box.addEventListener('change', () => {
+        if (box.checked) {
+          prioBoxes.forEach(other => { if (other !== box) other.checked = false; });
+        } else if (!prioBoxes.some(b => b.checked)) {
+          box.checked = true;
+        }
+      });
+    });
+
+    document.getElementById('secretJsonFile').addEventListener('change', async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try {
+        const parsed = JSON.parse(await f.text());
+        const src = parsed.installed || parsed.web || parsed;
+        if (src.client_id) document.getElementById('oauth_client_id').value = src.client_id;
+        if (src.client_secret) document.getElementById('oauth_client_secret').value = src.client_secret;
+        setMsg('Imported OAuth credentials from JSON.', false);
+      } catch (err) {
+        setMsg('Failed to parse OAuth JSON: ' + err.message, true);
+      }
+    });
+
+    function setMsg(text, isErr) {
+      const el = document.getElementById('feedback');
+      el.textContent = text;
+      el.className = 'msg ' + (isErr ? 'error' : 'success');
+    }
+
+    function readForm() {
+      const prio = (prioBoxes.find(b => b.checked) || { value: 'M' }).value;
+      const askNext = document.querySelector('input[name="ask_next"]:checked')?.value === 'yes';
+      const bgRun = document.querySelector('input[name="bg_run"]:checked')?.value === 'enable';
+      return {
+        name: document.getElementById('name').value,
+        email_id: document.getElementById('email_id').value,
+        oauth_client_id: document.getElementById('oauth_client_id').value,
+        oauth_client_secret: document.getElementById('oauth_client_secret').value,
+        space_chat_id: document.getElementById('space_chat_id').value,
+        json_token_file: document.getElementById('json_token_file').value,
+        webhook_link: document.getElementById('webhook_link').value,
+        morning_status_time: document.getElementById('morning_status_time').value,
+        noon_status_time: document.getElementById('noon_status_time').value,
+        eod_status_time: document.getElementById('eod_status_time').value,
+        snooze_interval_minutes: Number(document.getElementById('snooze_interval_minutes').value),
+        fallback_time_minutes: Number(document.getElementById('fallback_time_minutes').value),
+        timezone: document.getElementById('timezone').value,
+        grammar_check: document.getElementById('grammar_check').checked,
+        rephrase_check: document.getElementById('rephrase_check').checked,
+        task_default_priority: prio,
+        ask_for_next_day_schedule: askNext,
+        background_run: bgRun,
+        log_location: document.getElementById('log_location').value
+      };
+    }
+
+    function fillForm(c) {
+      document.getElementById('name').value = c.name || '';
+      document.getElementById('email_id').value = c.email_id || '';
+      document.getElementById('oauth_client_id').value = c.oauth_client_id || '';
+      document.getElementById('oauth_client_secret').value = c.oauth_client_secret || '';
+      document.getElementById('space_chat_id').value = c.space_chat_id || '';
+      document.getElementById('json_token_file').value = c.json_token_file || '';
+      document.getElementById('webhook_link').value = c.webhook_link || '';
+      document.getElementById('morning_status_time').value = c.morning_status_time || '10:00';
+      document.getElementById('noon_status_time').value = c.noon_status_time || '13:00';
+      document.getElementById('eod_status_time').value = c.eod_status_time || '18:30';
+      document.getElementById('snooze_interval_minutes').value = c.snooze_interval_minutes || 10;
+      document.getElementById('fallback_time_minutes').value = c.fallback_time_minutes || 5;
+      document.getElementById('timezone').value = c.timezone || 'Asia/Kolkata';
+      document.getElementById('grammar_check').checked = !!c.grammar_check;
+      document.getElementById('rephrase_check').checked = !!c.rephrase_check;
+      prioBoxes.forEach(b => { b.checked = b.value === (c.task_default_priority || 'M'); });
+      document.querySelector(`input[name="ask_next"][value="${c.ask_for_next_day_schedule ? 'yes' : 'no'}"]`).checked = true;
+      document.querySelector(`input[name="bg_run"][value="${c.background_run ? 'enable' : 'disable'}"]`).checked = true;
+      document.getElementById('log_location').value = c.log_location || '';
+    }
+
+    async function saveConfig() {
+      const res = await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(readForm())
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to save');
+      return data;
+    }
+
+    document.getElementById('cfgForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await saveConfig();
+        setMsg('Configuration saved.', false);
+        refreshStatus();
+      } catch (err) {
+        setMsg(err.message, true);
+      }
+    });
+
+    document.getElementById('startBtn').addEventListener('click', async () => {
+      try {
+        await saveConfig();
+        const res = await fetch('/api/agent/start', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to start');
+        setMsg(data.message || 'Agent started.', false);
+        refreshStatus();
+      } catch (err) {
+        setMsg(err.message, true);
+      }
+    });
+
+    document.getElementById('stopBtn').addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/agent/stop', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to stop');
+        setMsg(data.message || 'Agent stopped.', false);
+        refreshStatus();
+      } catch (err) {
+        setMsg(err.message, true);
+      }
+    });
+
+    document.getElementById('authBtn').addEventListener('click', async () => {
+      try {
+        await saveConfig();
+        setMsg('Opening Google OAuth sign-in...', false);
+        const res = await fetch('/api/oauth/start', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'OAuth failed');
+        if (data.auth_url) window.open(data.auth_url, '_blank');
+        setMsg('Complete sign-in in the opened tab. Status will refresh automatically.', false);
+      } catch (err) {
+        setMsg(err.message, true);
+      }
+    });
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const st = await res.json();
+        const badge = document.getElementById('statusBadge');
+        if (st.running) {
+          badge.textContent = st.mode === 'background' ? `Running in Background (PID ${st.pid})` : 'Running (UI Session)';
+          badge.className = 'badge running';
+        } else {
+          badge.textContent = 'Stopped';
+          badge.className = 'badge stopped';
+        }
+        document.getElementById('tokenStatus').textContent = st.token_ready ? 'Token ready' : 'Not authorized yet';
+        document.getElementById('logBox').textContent = st.logs || 'No logs yet.';
+      } catch (_) {}
+    }
+
+    async function init() {
+      const res = await fetch('/api/config');
+      const cfg = await res.json();
+      fillForm(cfg);
+      refreshStatus();
+      setInterval(() => {
+        fetch('/api/heartbeat', { method: 'POST' }).catch(() => {});
+        refreshStatus();
+      }, 3000);
+    }
+
+    window.addEventListener('beforeunload', () => {
+      navigator.sendBeacon('/api/ui-closed', '');
+    });
+
+    init();
+  </script>
+</body>
+</html>

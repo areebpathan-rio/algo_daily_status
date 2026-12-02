@@ -1,0 +1,11 @@
+.env
+config.json
+token.json
+state.json
+test_state.json
+agent.pid
+logs/
+client_secret*.json
+IFB_Daily_Status_History.md
+*.exe
+tmp/
