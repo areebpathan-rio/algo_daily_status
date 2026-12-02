@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -80,5 +81,38 @@ func TestPORT01_PORT02_PortableJSONConfigRoundTrip(t *testing.T) {
 	loaded.DefaultPriority = "X"
 	if err := loaded.Validate(true); err == nil {
 		t.Fatal("expected error for invalid priority X")
+	}
+}
+
+func TestMigrateLegacyHistory(t *testing.T) {
+	dir := t.TempDir()
+	legacy := filepath.Join(dir, "IFB_Daily_Status_History.md")
+	target := filepath.Join(dir, defaultHistoryFile)
+	if err := os.WriteFile(legacy, []byte("# IFB Daily Status History\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	moved, err := MigrateLegacyHistory(target)
+	if err != nil || !moved {
+		t.Fatalf("expected legacy file to be moved, moved=%v err=%v", moved, err)
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("expected %s to exist: %v", target, err)
+	}
+	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+		t.Fatalf("expected legacy file to be gone, stat err=%v", err)
+	}
+
+	// Second call: target exists, nothing to do.
+	if moved, err := MigrateLegacyHistory(target); err != nil || moved {
+		t.Fatalf("expected no-op, moved=%v err=%v", moved, err)
+	}
+
+	// Custom history file names are never touched.
+	if err := os.WriteFile(legacy, []byte("x"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if moved, _ := MigrateLegacyHistory(filepath.Join(dir, "custom.md")); moved {
+		t.Fatal("expected custom history path to be left alone")
 	}
 }

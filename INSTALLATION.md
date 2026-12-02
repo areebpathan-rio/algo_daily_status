@@ -100,7 +100,7 @@ This guide walks a new user from zero to a running portable `status-agent.exe` o
   - If no pointers were posted, an alert is sent; if unanswered within **Fallback Time**, BOD status is adapted into NOON format.
   - If a previously open `IP` task wasn't updated in your pointers, the agent asks whether it is completed (`Yes`/`CMP`) or deferred (`No`/`DEF`) before posting.
 - **End of Day (EOD)**:
-  - Collects pointers since Noon, compiles at **EOD Status Time** (or sends an alert with **Fallback Time**), and logs the update to `IFB_Daily_Status_History.md`.
+  - Collects pointers since Noon, compiles at **EOD Status Time** (or sends an alert with **Fallback Time**), and logs the update to `ALGO_Daily_Status_History.md`.
 - **Next Working Day**:
   - If **Ask for Next Day Schedule** is `Yes`, asks after EOD whether tomorrow is a working day (`Yes` continues tomorrow, `No` pauses tomorrow and re-asks after EOD tomorrow, and no reply re-asks at `09:30 AM` the next morning).
 

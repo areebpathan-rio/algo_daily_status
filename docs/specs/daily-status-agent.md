@@ -1,10 +1,10 @@
-# IFB Daily Status Agent
+# ALGO Daily Status Agent
 
 Status: Agreed
 Owner: Areeb Pathan
 
 ## Purpose
-Automate daily BOD (10:00), NOON (13:00), and EOD (18:30) status reminders, pointer collection, strict formatting per `IFB_Daily_Status.txt`, Google Chat Space posting, Markdown history logging, and next-working-day confirmation using Go and Google OAuth 2.0.
+Automate daily BOD (10:00), NOON (13:00), and EOD (18:30) status reminders, pointer collection, strict formatting per `ALGO_Daily_Status.txt`, Google Chat Space posting, Markdown history logging, and next-working-day confirmation using Go and Google OAuth 2.0.
 
 ## Scope
 In:
@@ -12,8 +12,8 @@ In:
 - Polling the configured Space for user replies and ignoring messages posted by the agent itself.
 - BOD 10-minute snooze alerts (10:00 to 10:30), NOON pointer compilation or 5-minute fallback (13:00 / 13:05), and EOD pointer compilation or 5-minute fallback (18:30 / 18:35).
 - Next-working-day confirmation after EOD, with 09:30 next-day follow-up if unanswered and paused-day 18:30 re-check if "No".
-- Formatting strictly per `IFB_Daily_Status.txt` with at most one task in `IP` at any time.
-- Appending finalized updates to `IFB_Daily_Status_History.md` and persisting daily state in `state.json`.
+- Formatting strictly per `ALGO_Daily_Status.txt` with at most one task in `IP` at any time.
+- Appending finalized updates to `ALGO_Daily_Status_History.md` and persisting daily state in `state.json`.
 
 Out:
 - Multi-user or multi-space routing.
@@ -21,7 +21,7 @@ Out:
 
 ## Rules
 - STAT-01: Config validation fails fast if `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, or `GOOGLE_CHAT_SPACE_ID` is missing or empty, or if `POLL_INTERVAL_SECONDS` is out of range (`5..300`).
-- STAT-02: Task formatting follows `IFB_Daily_Status.txt` (`BOD | Date: DD-MMM-YYYY`, `NOON | Date: DD-MMM-YYYY`, `EOD | Date: DD-MMM-YYYY`) with no extra bullets or markdown bolding.
+- STAT-02: Task formatting follows `ALGO_Daily_Status.txt` (`BOD | Date: DD-MMM-YYYY`, `NOON | Date: DD-MMM-YYYY`, `EOD | Date: DD-MMM-YYYY`) with no extra bullets or markdown bolding.
 - STAT-03: At most one task is marked `IP` at a time; if a new `IP` task is added, any prior `IP` task transitions to `DEF`.
 - STAT-04: BOD sends reminders at 10:00, 10:10, 10:20, and 10:30 until the user posts task pointers; as soon as pointers arrive, reminders stop and BOD status is posted and logged.
 - STAT-05: Pointers posted between BOD and 13:00 are compiled at 13:00 into NOON status automatically without sending an alert.
@@ -33,7 +33,7 @@ Out:
 - STAT-11: If the working-day question is unanswered on the day it was asked, the agent asks again at 09:30 the next morning before BOD.
 - STAT-12: Agent-posted messages are tagged/tracked so polling never treats the agent's own alerts or formatted statuses as user task pointers.
 - STAT-13: Before posting NOON or EOD, if a previously open `IP` task was not explicitly given a final status in the new pointers, the agent asks whether that task is completed (`CMP`) or not (`DEF`) and updates its status from the reply (or falls back after 5 minutes).
-- STAT-14: BOD reminders include Carry Forward tasks from the previous day (from state or `IFB_Daily_Status_History.md`), and `ParsePointers` recognizes status tags (such as `IP`) placed either in front of or at the end of a task line.
+- STAT-14: BOD reminders include Carry Forward tasks from the previous day (from state or `ALGO_Daily_Status_History.md`), and `ParsePointers` recognizes status tags (such as `IP`) placed either in front of or at the end of a task line.
 - STAT-15: At BOD, the task marked `IP` is placed first as `T1`, and all remaining tasks are numbered sequentially (`T2`, `T3`, ...).
 - STAT-16: In BOD output, only the `IP` task is listed under `Planned Work:`; all other tasks (`NS`/`DEF`) are listed under `CF (Carry Forward):`.
 - PORT-01: All default file and log paths resolve relative to the executable directory (no hardcoded local machine paths).

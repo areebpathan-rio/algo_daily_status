@@ -19,7 +19,7 @@ const (
 	SlotEOD  Slot = "EOD"
 )
 
-// TaskStatus represents the standard status codes in IFB_Daily_Status.txt.
+// TaskStatus represents the standard status codes in ALGO_Daily_Status.txt.
 type TaskStatus string
 
 const (
@@ -338,7 +338,7 @@ func findMatchingTask(tasks []Task, id string, desc string) int {
 	return -1
 }
 
-// FormatBOD formats the Beginning of Day status strictly per IFB_Daily_Status.txt.
+// FormatBOD formats the Beginning of Day status strictly per ALGO_Daily_Status.txt.
 func FormatBOD(date time.Time, tasks []Task, cf, na, blk, availability string) (string, error) {
 	if len(tasks) == 0 {
 		return "", errors.New("at least one task is required for BOD")
@@ -387,7 +387,7 @@ func FormatBOD(date time.Time, tasks []Task, cf, na, blk, availability string) (
 	return b.String(), nil
 }
 
-// FormatNOON formats the Midday Progress Update strictly per IFB_Daily_Status.txt.
+// FormatNOON formats the Midday Progress Update strictly per ALGO_Daily_Status.txt.
 func FormatNOON(date time.Time, tasks []Task, dev, blk, rpl string) (string, error) {
 	if len(tasks) == 0 {
 		return "", errors.New("at least one task is required for NOON")
@@ -449,7 +449,7 @@ func FormatNOON(date time.Time, tasks []Task, dev, blk, rpl string) (string, err
 	return b.String(), nil
 }
 
-// FormatEOD formats the End of Day status strictly per IFB_Daily_Status.txt.
+// FormatEOD formats the End of Day status strictly per ALGO_Daily_Status.txt.
 func FormatEOD(date time.Time, tasks []Task, cf, blk, tomorrowFocus string) (string, error) {
 	if len(tasks) == 0 {
 		return "", errors.New("at least one task is required for EOD")
@@ -573,7 +573,7 @@ func AppendHistory(path string, date time.Time, slot Slot, formatted string) err
 
 	var entry strings.Builder
 	if strings.TrimSpace(existing) == "" {
-		entry.WriteString("# IFB Daily Status History\n")
+		entry.WriteString("# ALGO Daily Status History\n")
 	}
 	dateHeader := "## " + date.Format("02-Jan-2006")
 	if !strings.Contains(existing, dateHeader) {

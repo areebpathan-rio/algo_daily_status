@@ -6,6 +6,7 @@ test_state.json
 agent.pid
 logs/
 client_secret*.json
+ALGO_Daily_Status_History.md
 IFB_Daily_Status_History.md
 *.exe
 tmp/

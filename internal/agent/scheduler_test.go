@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"ifb-daily-status/internal/chat"
+	"algo-daily-status/internal/chat"
 )
 
 type fakeChatClient struct {

@@ -1,3 +1,3 @@
-module ifb-daily-status
+module algo-daily-status
 
 go 1.26
