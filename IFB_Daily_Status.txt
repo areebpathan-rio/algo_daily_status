@@ -1,0 +1,97 @@
+We will follow a standard three-times-a-day status reporting process to improve work visibility, planning, coordination and delivery.
+
+
+1. BOD – Beginning of Day (Start of Work)
+Purpose: Establish what you plan to work on and what you commit to delivering today.
+
+Format:
+BOD | Date: DD-MMM-YYYY
+Planned Work:
+[Task ID] – Task description – Expected outcome – Priority (H/M/L)
+[Task ID] – Task description – Expected outcome – Priority (H/M/L)
+CF (Carry Forward):
+Tasks pending from previous day(s).
+NA (New/Additional Work):
+Any additional work planned that is not in the assigned task list.
+BLK (Blockers):
+Any dependencies, issues or assistance required.
+Availability:
+Meetings, planned absence or other commitments, if any.
+If no tasks are assigned, explicitly mention:
+NO TASK ASSIGNED – AVAILABLE FOR ALLOCATION.
+
+
+2. NOON – Midday Progress Update
+Purpose: Review progress against BOD commitments and report changes, deviations and new priorities.
+Format:
+NOON | Date: DD-MMM-YYYY
+Against BOD:
+[Task ID] – Status – Progress / Update
+[Task ID] – Status – Progress / Update
+NW (New Work):
+Any new tasks or activities introduced after BOD.
+DEV (Deviations):
+Tasks deprioritised, rescheduled or changed, along with reasons.
+BLK (Blockers):
+New or continuing blockers and dependencies.
+RPL (Revised Plan):
+Updated priorities and expected outcomes for the second half of the day.
+3. EOD – End of Day (End of Work)
+Purpose: Report actual outcomes against the original BOD commitments and close the day's work.
+Format:
+EOD | Date: DD-MMM-YYYY
+Against BOD:
+[Task ID] – Final status – Actual outcome
+[Task ID] – Final status – Actual outcome
+NW (New Work Completed):
+Outcome of tasks introduced during the day.
+CF (Carry Forward):
+Tasks still pending and expected next steps.
+BLK (Blockers):
+Unresolved blockers or assistance required.
+Tomorrow's Focus:
+Initial priorities for the next working day.
+STANDARD ABBREVIATIONS & STATUS DEFINITIONS
+Reporting:
+BOD – Beginning of Day
+NOON – Midday Progress Update
+EOD – End of Day
+CF – Carry Forward
+NW – New Work
+NA – New/Additional Work
+DEV – Deviation
+BLK – Blocker
+RPL – Revised Plan
+
+Task Status:
+NS – Not Started
+IP – In Progress
+CMP – Completed
+BLK – Blocked
+DEF – Deferred
+CAN – Cancelled
+
+Priority:
+H – High
+M – Medium
+L – Low
+IMPORTANT GUIDELINES
+Always use the existing Task ID wherever available. Do not repeatedly rewrite task descriptions without referencing the original task.
+BOD is your daily commitment. NOON and EOD must explicitly refer to your BOD commitments.
+Do not silently drop or replace planned tasks. Any change in priority or scope must be reported with a reason.
+All new work introduced during the day must be identified separately as NW.
+Every deferred or pending task must be reported under CF, with its next expected action.
+If a task is blocked, mention the reason and the dependency or assistance required.
+Report actual outcomes rather than just activities. For example, instead of saying "Worked on API integration", mention "API integration completed and unit tests passed."
+Be factual and concise. Avoid lengthy explanations, but provide sufficient information to understand progress and deviations.
+
+THE OBJECTIVE
+This process is not about reporting for the sake of reporting or monitoring the number of hours spent working.
+
+
+It is about ensuring:
+Everyone starts the day with clarity on what needs to be accomplished.
+Changes in priorities and unexpected work are visible.
+Blockers are identified early.
+Daily commitments and actual outcomes can be compared.
+Pending work is carried forward without losing visibility.
