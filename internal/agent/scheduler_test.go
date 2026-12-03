@@ -341,3 +341,19 @@ func TestPORT05_PORT06_CustomScheduleAndSkipNextDayPrompt(t *testing.T) {
 		}
 	}
 }
+
+func TestSTAT12_IgnoresBareYesNoAsBODTask(t *testing.T) {
+	sched, fc, loc := newTestScheduler(t)
+	ctx := context.Background()
+	day := func(h, m int) time.Time { return time.Date(2026, 12, 3, h, m, 0, 0, loc) }
+
+	fc.pushUserMessage("spaces/AAQANHyHZ4w", day(9, 31), "Yes")
+	if err := sched.Tick(ctx, day(9, 32)); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range fc.sent {
+		if strings.HasPrefix(s, "BOD | Date:") {
+			t.Fatalf("bare Yes must not be treated as a BOD task: %s", s)
+		}
+	}
+}

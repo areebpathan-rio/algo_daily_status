@@ -71,6 +71,13 @@ func main() {
 	}
 
 	if *workerMode || *startAt != "" {
+		releaseLock, lockErr := ui.AcquireWorkerLock()
+		if lockErr != nil {
+			logger.Warn("worker lock held; exiting duplicate instance", "err", lockErr)
+			return
+		}
+		defer releaseLock()
+
 		if err := cfg.Validate(true); err != nil {
 			logger.Error("invalid configuration", "err", err)
 			os.Exit(1)
