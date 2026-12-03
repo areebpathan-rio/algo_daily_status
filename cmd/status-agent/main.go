@@ -25,6 +25,11 @@ func main() {
 	envFile := flag.String("env", ".env", "Path to optional .env configuration file")
 	startAt := flag.String("start-at", "", "Optional simulated local start time (HH:MM) for testing")
 	stateOverride := flag.String("state", "", "Optional state file path override")
+	tsCmd := flag.String("timesheet", "", "Run a timesheet command and exit: fill | preview | read | open | inspect | render")
+	tsMonth := flag.String("month", "", "Timesheet month as YYYY-MM (default: current month)")
+	tsDates := flag.String("dates", "", "Timesheet: only these dates, comma-separated YYYY-MM-DD")
+	tsOverwrite := flag.Bool("overwrite", false, "Timesheet fill: replace existing HRMS text on the --dates days")
+	tsDryRun := flag.Bool("dry-run", false, "Timesheet fill: report what would be filled without typing")
 	flag.Parse()
 
 	baseDir := config.ResolveBaseDir()
@@ -70,6 +75,10 @@ func main() {
 		return
 	}
 
+	if *tsCmd != "" {
+		os.Exit(runTimesheetCLI(ctx, cfg, logger, *tsCmd, *tsMonth, *tsDates, *tsOverwrite, *tsDryRun))
+	}
+
 	if *workerMode || *startAt != "" {
 		releaseLock, lockErr := ui.AcquireWorkerLock()
 		if lockErr != nil {
@@ -102,25 +111,10 @@ func main() {
 			logger.Info("simulated clock enabled", "simulated_start", simStart.Format(time.RFC3339))
 		}
 
-		logger.Info("status agent worker started", "user", cfg.Name, "space", cfg.SpaceID, "timezone", cfg.Location.String(), "poll_interval", cfg.PollInterval.String(), "morning", cfg.MorningTime, "noon", cfg.NoonTime, "eod", cfg.EODTime, "default_priority", cfg.DefaultPriority)
-		if err := sched.Tick(ctx, time.Now().Add(timeOffset)); err != nil {
-			logger.Error("initial tick failed", "err", err)
-		}
-		ticker := time.NewTicker(cfg.PollInterval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				logger.Info("status agent worker shutting down")
-				return
-			case now := <-ticker.C:
-				tickCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
-				if err := sched.Tick(tickCtx, now.Add(timeOffset)); err != nil {
-					logger.Error("tick failed", "err", err)
-				}
-				cancel()
-			}
-		}
+		logger.Info("status agent worker started", "user", cfg.Name, "space", cfg.SpaceID, "timezone", cfg.Location.String(), "poll_interval", cfg.PollInterval.String(), "morning", cfg.MorningTime, "noon", cfg.NoonTime, "eod", cfg.EODTime, "default_priority", cfg.DefaultPriority, "timesheet", cfg.TimesheetEnabled)
+		ui.RunLoopAt(ctx, sched, cfg.PollInterval, timeOffset, logger)
+		logger.Info("status agent worker shutting down")
+		return
 	}
 
 	exePath, err := os.Executable()

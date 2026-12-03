@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -31,34 +32,56 @@ const (
 	minIntervalMinutes     = 1
 	maxIntervalMinutes     = 60
 	maxEnvLineBytes        = 8192
+
+	defaultHRMSURL             = "https://hrms.algorisys.com"
+	defaultHRMSDebugPort       = 9333
+	defaultHRMSProfileDir      = "hrms-chrome-profile"
+	defaultTimesheetDir        = "timesheets"
+	defaultStatusLogDir        = "status-log"
+	defaultHRMSLoginTimeoutSec = 300
+	defaultHRMSSaveDelayMS     = 1500
 )
 
 // Config holds validated runtime configuration for the portable status agent.
 type Config struct {
-	Name               string         `json:"name"`
-	EmailID            string         `json:"email_id"`
-	ClientID           string         `json:"oauth_client_id"`
-	ClientSecret       string         `json:"oauth_client_secret"`
-	SpaceID            string         `json:"space_chat_id"`
-	TokenFile          string         `json:"json_token_file"`
-	WebhookURL         string         `json:"webhook_link"`
-	MorningTime        string         `json:"morning_status_time"`
-	NoonTime           string         `json:"noon_status_time"`
-	EODTime            string         `json:"eod_status_time"`
-	SnoozeMinutes      int            `json:"snooze_interval_minutes"`
-	FallbackMinutes    int            `json:"fallback_time_minutes"`
-	Timezone           string         `json:"timezone"`
-	GrammarCheck       bool           `json:"grammar_check"`
-	RephraseCheck      bool           `json:"rephrase_check"`
-	DefaultPriority    string         `json:"task_default_priority"`
-	AskNextDaySchedule bool           `json:"ask_for_next_day_schedule"`
-	BackgroundRun      bool           `json:"background_run"`
-	LogLocation        string         `json:"log_location"`
-	StateFile          string         `json:"state_file"`
-	HistoryFile        string         `json:"history_file"`
-	PollIntervalSec    int            `json:"poll_interval_seconds"`
-	Location           *time.Location `json:"-"`
-	PollInterval       time.Duration  `json:"-"`
+	Name               string `json:"name"`
+	EmailID            string `json:"email_id"`
+	ClientID           string `json:"oauth_client_id"`
+	ClientSecret       string `json:"oauth_client_secret"`
+	SpaceID            string `json:"space_chat_id"`
+	TokenFile          string `json:"json_token_file"`
+	WebhookURL         string `json:"webhook_link"`
+	MorningTime        string `json:"morning_status_time"`
+	NoonTime           string `json:"noon_status_time"`
+	EODTime            string `json:"eod_status_time"`
+	SnoozeMinutes      int    `json:"snooze_interval_minutes"`
+	FallbackMinutes    int    `json:"fallback_time_minutes"`
+	Timezone           string `json:"timezone"`
+	GrammarCheck       bool   `json:"grammar_check"`
+	RephraseCheck      bool   `json:"rephrase_check"`
+	DefaultPriority    string `json:"task_default_priority"`
+	AskNextDaySchedule bool   `json:"ask_for_next_day_schedule"`
+	BackgroundRun      bool   `json:"background_run"`
+	LogLocation        string `json:"log_location"`
+	StateFile          string `json:"state_file"`
+	HistoryFile        string `json:"history_file"`
+	PollIntervalSec    int    `json:"poll_interval_seconds"`
+
+	// HRMS timesheet fill (see docs/specs/timesheet-integration.md).
+	TimesheetEnabled    bool   `json:"timesheet_enabled"`
+	HRMSURL             string `json:"hrms_url"`
+	HRMSEmail           string `json:"hrms_email"`
+	HRMSTimesheetURL    string `json:"hrms_timesheet_url"`
+	ChromePath          string `json:"chrome_path"`
+	HRMSProfileDir      string `json:"hrms_profile_dir"`
+	HRMSDebugPort       int    `json:"hrms_debug_port"`
+	TimesheetDir        string `json:"timesheet_dir"`
+	StatusLogDir        string `json:"status_log_dir"`
+	HRMSLoginTimeoutSec int    `json:"hrms_login_timeout_sec"`
+	HRMSSaveDelayMS     int    `json:"hrms_save_delay_ms"`
+
+	Location     *time.Location `json:"-"`
+	PollInterval time.Duration  `json:"-"`
 }
 
 // Default returns a Config populated with portable defaults relative to baseDir.
@@ -80,7 +103,39 @@ func Default(baseDir string) Config {
 		AskNextDaySchedule: true,
 		BackgroundRun:      true,
 		PollIntervalSec:    defaultPollIntervalSec,
+
+		TimesheetEnabled:    true,
+		HRMSURL:             defaultHRMSURL,
+		HRMSProfileDir:      filepath.Join(baseDir, defaultHRMSProfileDir),
+		HRMSDebugPort:       defaultHRMSDebugPort,
+		TimesheetDir:        filepath.Join(baseDir, defaultTimesheetDir),
+		StatusLogDir:        filepath.Join(baseDir, defaultStatusLogDir),
+		HRMSLoginTimeoutSec: defaultHRMSLoginTimeoutSec,
+		HRMSSaveDelayMS:     defaultHRMSSaveDelayMS,
 	}
+}
+
+// EffectiveHRMSEmail returns the HRMS login email, falling back to the profile email.
+func (c Config) EffectiveHRMSEmail() string {
+	if strings.TrimSpace(c.HRMSEmail) != "" {
+		return strings.TrimSpace(c.HRMSEmail)
+	}
+	return strings.TrimSpace(c.EmailID)
+}
+
+// ResolveTimesheetPaths makes the timesheet-related paths absolute relative to baseDir,
+// filling in defaults for empty values.
+func (c *Config) ResolveTimesheetPaths(baseDir string) {
+	c.HRMSProfileDir = ResolvePath(baseDir, orDefault(c.HRMSProfileDir, defaultHRMSProfileDir))
+	c.TimesheetDir = ResolvePath(baseDir, orDefault(c.TimesheetDir, defaultTimesheetDir))
+	c.StatusLogDir = ResolvePath(baseDir, orDefault(c.StatusLogDir, defaultStatusLogDir))
+}
+
+func orDefault(v, def string) string {
+	if strings.TrimSpace(v) == "" {
+		return def
+	}
+	return v
 }
 
 // ResolveBaseDir returns the executable's directory (or working directory during go run/test).
@@ -212,6 +267,38 @@ func (c *Config) Validate(requireCredentials bool) error {
 		c.LogLocation = defaultLogDir
 	}
 
+	c.HRMSURL = strings.TrimRight(strings.TrimSpace(c.HRMSURL), "/")
+	if c.HRMSURL == "" {
+		c.HRMSURL = defaultHRMSURL
+	}
+	if u, err := url.Parse(c.HRMSURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return fmt.Errorf("HRMS URL must be an http(s) address, got %q", c.HRMSURL)
+	}
+	c.HRMSEmail = strings.TrimSpace(c.HRMSEmail)
+	c.HRMSTimesheetURL = strings.TrimSpace(c.HRMSTimesheetURL)
+	c.ChromePath = strings.TrimSpace(c.ChromePath)
+	c.HRMSProfileDir = orDefault(strings.TrimSpace(c.HRMSProfileDir), defaultHRMSProfileDir)
+	c.TimesheetDir = orDefault(strings.TrimSpace(c.TimesheetDir), defaultTimesheetDir)
+	c.StatusLogDir = orDefault(strings.TrimSpace(c.StatusLogDir), defaultStatusLogDir)
+	if c.HRMSDebugPort == 0 {
+		c.HRMSDebugPort = defaultHRMSDebugPort
+	}
+	if c.HRMSDebugPort < 1024 || c.HRMSDebugPort > 65535 {
+		return fmt.Errorf("HRMS Chrome debug port must be between 1024 and 65535, got %d", c.HRMSDebugPort)
+	}
+	if c.HRMSLoginTimeoutSec == 0 {
+		c.HRMSLoginTimeoutSec = defaultHRMSLoginTimeoutSec
+	}
+	if c.HRMSLoginTimeoutSec < 10 || c.HRMSLoginTimeoutSec > 1800 {
+		return fmt.Errorf("HRMS login timeout must be between 10 and 1800 seconds, got %d", c.HRMSLoginTimeoutSec)
+	}
+	if c.HRMSSaveDelayMS == 0 {
+		c.HRMSSaveDelayMS = defaultHRMSSaveDelayMS
+	}
+	if c.HRMSSaveDelayMS < 100 || c.HRMSSaveDelayMS > 30000 {
+		return fmt.Errorf("HRMS save delay must be between 100 and 30000 ms, got %d", c.HRMSSaveDelayMS)
+	}
+
 	return nil
 }
 
@@ -264,6 +351,7 @@ func LoadJSON(path, baseDir string) (Config, error) {
 	cfg.StateFile = ResolvePath(baseDir, cfg.StateFile)
 	cfg.HistoryFile = ResolvePath(baseDir, cfg.HistoryFile)
 	cfg.LogLocation = ResolvePath(baseDir, cfg.LogLocation)
+	cfg.ResolveTimesheetPaths(baseDir)
 	if err := cfg.Validate(false); err != nil {
 		return Config{}, err
 	}
@@ -338,6 +426,27 @@ func Load(envPath string) (Config, error) {
 	}
 	if v := strings.TrimSpace(os.Getenv("TASK_DEFAULT_PRIORITY")); v != "" {
 		cfg.DefaultPriority = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HRMS_URL")); v != "" {
+		cfg.HRMSURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HRMS_EMAIL")); v != "" {
+		cfg.HRMSEmail = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HRMS_TIMESHEET_URL")); v != "" {
+		cfg.HRMSTimesheetURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CHROME_PATH")); v != "" {
+		cfg.ChromePath = v
+	}
+	if v := strings.TrimSpace(os.Getenv("TIMESHEET_DIR")); v != "" {
+		cfg.TimesheetDir = ResolvePath(baseDir, v)
+	}
+	if v := strings.TrimSpace(os.Getenv("HRMS_PROFILE_DIR")); v != "" {
+		cfg.HRMSProfileDir = ResolvePath(baseDir, v)
+	}
+	if v := strings.TrimSpace(os.Getenv("TIMESHEET_ENABLED")); v != "" {
+		cfg.TimesheetEnabled = !strings.EqualFold(v, "false") && v != "0"
 	}
 	if rawPoll := strings.TrimSpace(os.Getenv("POLL_INTERVAL_SECONDS")); rawPoll != "" {
 		parsed, err := strconv.Atoi(rawPoll)

@@ -86,3 +86,20 @@ This document lists every rule and workflow implemented in the Go status agent (
   - `Yes`: Keeps tomorrow's schedule active.
   - `No`: Sets `NextDayPaused = true` so tomorrow's BOD/NOON/EOD alerts are skipped, and checks in again after `6:30 PM` on the paused day.
   - No reply: Re-asks at `09:30 AM` the next morning.
+
+---
+
+## 6. HRMS Timesheet Fill (`internal/timesheet`, `internal/hrms`, `internal/agent/timesheet.go`)
+Full design: `docs/specs/timesheet-integration.md`.
+- **Chat Commands** (handled before working-day, paused-day and BOD/NOON/EOD handling, so they are never read as task pointers):
+  - `fill timesheet for november` (also `nov 2026`, `2026-11`, `last month`, or no month for the current one): collects, summarizes, saves and fills HRMS straight away.
+  - Add the word `preview` anywhere in a fill command to get the lines first; the agent fills only after `Yes` (or `yes fill`). `No` / `cancel timesheet` cancels. A preview expires after 60 minutes.
+  - `... overwrite 07-Nov,12-Nov` allows replacing text that is already in those HRMS boxes.
+  - `timesheet 10-Nov: Worked on X; Fixed Y` sets a day by hand; `timesheet 10-Nov: Leave` marks it as leave. Manual days are never regenerated.
+  - `timesheet status` reports the running or last run; `cancel timesheet` also stops a running fill.
+  - A plain `Yes`/`No` answers whichever question (working day, open task, timesheet preview) was asked last.
+- **Sources** (per day, first match wins): manual entries → `status-log/YYYY-MM.jsonl` (written on every BOD/NOON/EOD from now on) → `ALGO_Daily_Status_History.md` → Google Chat messages of the command sender in the agent's Space.
+- **Rule-based Summary**: latest slot per task wins (EOD > NOON > BOD); `CMP` and untagged work become past-tense lines, `IP` becomes "Worked on …" (plus any done part of its update), `BLK`/`DEF` count only for work they report, plans/CF/blockers/RPL are dropped; duplicates removed; at most 5 lines per day.
+- **Storage**: `timesheets/<YYYY>/<MM>-<Month>/activities.json` and `activities.md`, the same format as timesheet-sync.
+- **HRMS Fill**: a Go port of timesheet-sync's `hrms.mjs` using chromedp. It opens (or reuses) a dedicated Chrome profile on the debug port, submits the HRMS email login once, waits for any Google sign-in (posting a chat message asking you to sign in), switches to the month, types only into empty Activities boxes, reloads to confirm each save, and reports `FILLED / ALREADY / HAS_OTHER_TEXT / NO_ROW / LOCKED / NOT_SAVED`. It never submits the timesheet, never touches client/project/in-out times, and never handles a password.
+- **Background Job**: the fill runs in a goroutine; progress and results reach the chat through the scheduler's next tick, so status polling never blocks. A run interrupted by a restart is reported.

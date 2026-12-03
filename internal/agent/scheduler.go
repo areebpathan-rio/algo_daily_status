@@ -62,6 +62,12 @@ type State struct {
 	NextDayPaused        bool          `json:"next_day_paused"`
 	MorningReaskSent     bool          `json:"morning_reask_sent"`
 	PausedDayReaskSent   bool          `json:"paused_day_reask_sent"`
+	WorkingDayPromptAt   time.Time     `json:"working_day_prompt_at"`
+
+	// Timesheet fill (see timesheet.go).
+	TimesheetJob     string            `json:"timesheet_job,omitempty"`
+	TimesheetPending *TimesheetPending `json:"timesheet_pending,omitempty"`
+	TimesheetLast    string            `json:"timesheet_last,omitempty"`
 }
 
 // Options configures schedule windows, task parsing, and next-day confirmation behavior.
@@ -110,6 +116,9 @@ type Scheduler struct {
 	logger      *slog.Logger
 	opts        Options
 	state       State
+
+	statusLogDir string
+	timesheetState
 }
 
 // NewScheduler creates a Scheduler and loads existing state if present.
@@ -135,13 +144,14 @@ func NewScheduler(
 	}
 
 	s := &Scheduler{
-		chatClient:  chatClient,
-		spaceID:     spaceID,
-		stateFile:   stateFile,
-		historyFile: historyFile,
-		loc:         loc,
-		logger:      logger,
-		opts:        DefaultOptions(),
+		chatClient:     chatClient,
+		spaceID:        spaceID,
+		stateFile:      stateFile,
+		historyFile:    historyFile,
+		loc:            loc,
+		logger:         logger,
+		opts:           DefaultOptions(),
+		timesheetState: newTimesheetState(),
 	}
 	if err := s.loadState(); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("load state: %w", err)
@@ -181,6 +191,10 @@ func (s *Scheduler) Tick(ctx context.Context, now time.Time) error {
 		if err := s.saveState(); err != nil {
 			return err
 		}
+	}
+
+	if err := s.drainTimesheet(ctx, localNow); err != nil {
+		return err
 	}
 
 	msgs, err := s.chatClient.ListMessages(ctx, s.spaceID, maxRecentMessages)
@@ -224,6 +238,10 @@ func (s *Scheduler) rolloverDay(today string, localNow time.Time) {
 		SentMessageIDs:       sentIDs,
 		LastProcessedTime:    lastProc,
 		WorkingDayPromptSent: unansweredYesterday,
+		WorkingDayPromptAt:   s.state.WorkingDayPromptAt,
+		TimesheetJob:         s.state.TimesheetJob,
+		TimesheetPending:     s.state.TimesheetPending,
+		TimesheetLast:        s.state.TimesheetLast,
 	}
 }
 
@@ -238,6 +256,15 @@ func (s *Scheduler) processIncoming(ctx context.Context, localNow time.Time, msg
 		s.state.LastProcessedTime = m.CreateTime
 		text := strings.TrimSpace(m.Text)
 		if text == "" {
+			continue
+		}
+
+		// Timesheet commands and the Yes/No after a timesheet preview come first, so they
+		// are never read as task pointers and they also work on paused days (TS-01).
+		if handled, err := s.handleTimesheet(ctx, localNow, m, text); handled {
+			if err != nil {
+				return err
+			}
 			continue
 		}
 
@@ -319,6 +346,7 @@ func (s *Scheduler) evaluateSchedule(ctx context.Context, localNow time.Time) er
 		reaskAt := timeAt(localNow, morningReaskHour, morningReaskMinute)
 		if !localNow.Before(reaskAt) {
 			s.state.MorningReaskSent = true
+			s.state.WorkingDayPromptAt = localNow
 			if err := s.sendAndTrack(ctx, "Good morning! Yesterday's confirmation was missed — is today a working day? Please reply Yes or No."); err != nil {
 				return err
 			}
@@ -331,6 +359,7 @@ func (s *Scheduler) evaluateSchedule(ctx context.Context, localNow time.Time) er
 		if !s.state.PausedDayReaskSent && !localNow.Before(eodAt) {
 			s.state.PausedDayReaskSent = true
 			s.state.WorkingDayPromptSent = true
+			s.state.WorkingDayPromptAt = localNow
 			s.state.WorkingDayConfirmed = false
 			if err := s.sendAndTrack(ctx, "Checking in: is tomorrow a working day for you? Please reply Yes or No."); err != nil {
 				return err
@@ -404,6 +433,7 @@ func (s *Scheduler) evaluateSchedule(ctx context.Context, localNow time.Time) er
 	// 6. After EOD is finalized, ask whether tomorrow is a working day (if enabled).
 	if s.state.EODFinalized && s.opts.AskNextDaySchedule && !s.state.WorkingDayPromptSent {
 		s.state.WorkingDayPromptSent = true
+		s.state.WorkingDayPromptAt = localNow
 		s.state.WorkingDayConfirmed = false
 		return s.sendAndTrack(ctx, "EOD status finalized. Is tomorrow a working day for you? Please reply Yes or No.")
 	}
@@ -434,7 +464,7 @@ func (s *Scheduler) finalizeBODFromInput(ctx context.Context, localNow time.Time
 	if err := s.sendAndTrack(ctx, formatted); err != nil {
 		return err
 	}
-	if err := status.AppendHistory(s.historyFile, localNow, status.SlotBOD, formatted); err != nil {
+	if err := s.recordStatus(localNow, status.SlotBOD, formatted, tasks); err != nil {
 		return err
 	}
 	s.state.Tasks = tasks
@@ -463,7 +493,7 @@ func (s *Scheduler) publishNOON(ctx context.Context, localNow time.Time, tasks [
 	if err := s.sendAndTrack(ctx, formatted); err != nil {
 		return err
 	}
-	if err := status.AppendHistory(s.historyFile, localNow, status.SlotNOON, formatted); err != nil {
+	if err := s.recordStatus(localNow, status.SlotNOON, formatted, tasks); err != nil {
 		return err
 	}
 	s.state.Tasks = tasks
@@ -483,7 +513,7 @@ func (s *Scheduler) finalizeNOONFallback(ctx context.Context, localNow time.Time
 	if err := s.sendAndTrack(ctx, formatted); err != nil {
 		return err
 	}
-	if err := status.AppendHistory(s.historyFile, localNow, status.SlotNOON, formatted); err != nil {
+	if err := s.recordStatus(localNow, status.SlotNOON, formatted, s.state.Tasks); err != nil {
 		return err
 	}
 	s.state.NoonFinalized = true
@@ -511,7 +541,7 @@ func (s *Scheduler) publishEOD(ctx context.Context, localNow time.Time, tasks []
 	if err := s.sendAndTrack(ctx, formatted); err != nil {
 		return err
 	}
-	if err := status.AppendHistory(s.historyFile, localNow, status.SlotEOD, formatted); err != nil {
+	if err := s.recordStatus(localNow, status.SlotEOD, formatted, tasks); err != nil {
 		return err
 	}
 	s.state.Tasks = tasks
@@ -580,7 +610,7 @@ func (s *Scheduler) finalizeEODFallback(ctx context.Context, localNow time.Time)
 	if err := s.sendAndTrack(ctx, formatted); err != nil {
 		return err
 	}
-	if err := status.AppendHistory(s.historyFile, localNow, status.SlotEOD, formatted); err != nil {
+	if err := s.recordStatus(localNow, status.SlotEOD, formatted, s.state.Tasks); err != nil {
 		return err
 	}
 	s.state.EODFinalized = true
@@ -676,6 +706,7 @@ func isAgentText(text string) bool {
 		"Good morning!",
 		"Checking in:",
 		"Confirmed:",
+		"Timesheet |",
 	} {
 		if strings.HasPrefix(trimmed, prefix) {
 			return true

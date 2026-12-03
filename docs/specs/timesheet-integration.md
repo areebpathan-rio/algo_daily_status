@@ -1,6 +1,6 @@
 # HRMS Timesheet Fill from Google Chat (timesheet-sync integration)
 
-Status: Agreed (plan)
+Status: Implemented
 Owner: Rushikesh Belkunde
 
 ## Purpose
@@ -80,7 +80,7 @@ Scheduler.Tick drains the results channel → sendAndTrack(...)  (all state chan
 1. Manual entries from `timesheet DD-Mon: ...` (`"source": "manual"` in activities.json).
 2. Structured status log (new): `status-log/YYYY-MM.jsonl`. `publishBOD`, `publishNOON`, `publishEOD` and both fallback paths append `{"date","slot","tasks":[status.Task...]}` to it. These are exact statuses with no text parsing. Recording starts in Phase 1, so it covers December 2026 onward.
 3. History file `ALGO_Daily_Status_History.md`: split on `## DD-Mon-YYYY` and `### BOD|NOON|EOD`, then parse each `[Tn] – …` line. A line counts as a status when it is exactly one of `NS IP CMP BLK DEF CAN`, which covers both line layouts the formatter writes (`[ID] – STATUS – outcome` in EOD and NW, `[ID] – text – STATUS – PRIO` in NOON). This is the main source for November.
-4. Google Chat API, reading only the agent's Space (`space_chat_id`), for days still missing (for example, statuses typed by hand before the agent was installed, or free-form `Status:` / `=>` bullets). It keeps messages whose sender is the command sender, plus BOT messages that start with `BOD|NOON|EOD | Date:` when a webhook posts the agent's statuses. A message's date is its `createTime` in the agent's time zone. If that disagrees with a `Date:` written in the body, the reply mentions it.
+4. Google Chat API, reading only the agent's Space (`space_chat_id`), for days still missing (for example, statuses typed by hand before the agent was installed, or free-form `Status:` / `=>` bullets). It keeps messages whose sender is the command sender, plus BOT messages that start with `BOD|NOON|EOD | Date:` when a webhook posts the agent's statuses. A formatted status (`EOD | Date: …`) counts for the date written in it; if that differs from the day it was posted, the reply mentions it. Other messages count for the day of their `createTime` in the agent's time zone. Free-text lines (raw pointers, `=>` bullets) are used only for days with no formatted status in the Space.
 
 Needed changes in `internal/chat`: add `ListMessagesRange(ctx, spaceID, from, to)`, which uses `filter=createTime > "…" AND createTime < "…"` and follows `pageToken` pages (page size up to 1000). The existing `chat.messages.readonly` scope already covers this, so no new OAuth consent is needed.
 
@@ -104,7 +104,13 @@ Per day:
 - Remove duplicates across slots: compare after lowercasing, removing punctuation and dropping the leading verb, and drop a line that is contained in a longer kept line.
 - Keep at most 5 lines, ordered CMP before IP and then by priority H, M, L. Anything beyond 5 is merged into one "Also worked on A, B and C" line.
 
-Golden tests use the three before/after examples in the timesheet-sync skill, plus fixtures made from real history blocks.
+Statuses written by hand often have no `[T1]` IDs ("Task title - STATUS - update"). For those:
+- the task title links a task's BOD, NOON and EOD lines, so the latest slot still wins;
+- a title that starts with a verb is the activity ("Create & Review User Manual" → "Created & reviewed User Manual"); after a noun-phrase title, a later part that starts with a past-tense verb is used instead;
+- an `IP`, `BLK` or `DEF` update that says what was done ("BLK - Reviewed SAP screens…; awaiting SOP") contributes that part as a done line; "deferred", "shifted", "postponed" and similar do not count as work;
+- done text is split at "; " and ", and <past verb>" into separate lines, and a trailing note after ";" that is not work ("; awaiting SOP") is dropped.
+
+Golden tests use the three before/after examples in the timesheet-sync skill, plus a round trip through the agent's own formatter. On the real November 2026 statuses (28-Nov and 30-Nov), the rule-based lines came out close to the AI-written ones from timesheet-sync.
 
 Known limit: the lines will read rougher than the AI-written ones. A `preview` fill and manual `timesheet DD-Mon:` entries are how the user fixes a day before or after a fill.
 
@@ -139,7 +145,7 @@ Dependency note: `go.mod` has no dependencies today. This adds `github.com/chrom
 - The job never touches `s.state` directly. Progress and result messages go through a buffered channel, and `Tick` posts them with `sendAndTrack`, so `SentMessageIDs` changes only on one goroutine. Messages can be delayed by up to one poll interval (15 s).
 - The job context comes from the worker's root context. Stopping the agent cancels the job, and Chrome stays open.
 - `cmd/status-agent/main.go` currently has its own copy of the tick loop. Change it to call `ui.RunLoop`, so the background worker and the foreground UI run both start jobs the same way.
-- A waiting preview is stored in `state.json` as `timesheet_pending` `{month, overwrite, dates, asked_at}`, so it survives a restart. It expires after 60 minutes or at day rollover; a Yes after that gets "Timesheet | that preview expired; send the command again".
+- A waiting preview is stored in `state.json` as `timesheet_pending` `{month, overwrite, dates, asked_at}`, so it survives a restart. It expires 60 minutes after it was posted (also across midnight); the agent then posts "Timesheet | The … preview expired without a reply".
 - Yes/No routing: the agent can also be waiting on the working-day question or the open-task completion question. A plain `yes`/`no` answers whichever of those prompts was sent most recently. `yes fill` and `cancel timesheet` always answer the timesheet preview.
 - If the agent restarts while `timesheet_job` is set, it posts "Timesheet | the previous run was interrupted; send the command again". Re-running is always safe because of the merge rules.
 - Replies longer than about 3,500 characters are split into several messages, one block of days per message.
@@ -152,7 +158,7 @@ New `config.Config` fields with defaults. Old `config.json` files still load bec
 | `timesheet_enabled` | `true` | Yes/No |
 | `hrms_url` | `https://hrms.algorisys.com` | text |
 | `hrms_email` | value of `email_id` | text |
-| `hrms_timesheet_url` | found automatically on first fill | read-only + reset |
+| `hrms_timesheet_url` | empty: found automatically on the first fill and remembered in `<timesheet_dir>/hrms.local.json` | text (optional override) |
 | `chrome_path` | auto-detect | text (optional) |
 | `hrms_profile_dir` | `<exe dir>/hrms-chrome-profile` | text |
 | `hrms_debug_port` | `9333` | number |
@@ -173,7 +179,7 @@ New `config.Config` fields with defaults. Old `config.json` files still load bec
 - TS-11: A fill command containing `preview` performs no HRMS actions until the user replies Yes. Without `preview` the fill starts straight away.
 - TS-12: Every agent message starts with `Timesheet |` and is ignored as input.
 - TS-13: Only the agent's Space (`space_chat_id`) is read for statuses.
-- TS-14: A plain Yes/No answers the most recently sent pending prompt (working-day, open-task completion, or timesheet preview). `yes fill` and `cancel timesheet` always go to the timesheet preview, which expires after 60 minutes or at day rollover.
+- TS-14: A plain Yes/No answers the most recently sent pending prompt (working-day, open-task completion, or timesheet preview). `yes fill` and `cancel timesheet` always go to the timesheet preview, which expires 60 minutes after it was posted.
 
 ## Implementation phases
 **Phase 0: IFB → ALGO rename (done in this change)**
@@ -191,7 +197,7 @@ New `config.Config` fields with defaults. Old `config.json` files still load bec
 8. Refactor `main.go` to use `ui.RunLoop`.
 
 **Phase 2: HRMS driver**
-1. Spike first: check that the detached `--worker` (`CREATE_NO_WINDOW | DETACHED_PROCESS`) can start a visible Chrome window on the user's desktop and attach to it. If it can't, ask the UI process to start Chrome instead.
+1. Spike first: check that the detached `--worker` (`CREATE_NO_WINDOW | DETACHED_PROCESS`) can start a visible Chrome window on the user's desktop and attach to it. **Done (03-Dec-2026):** Chrome started by a worker launched with those exact flags gets a normal visible top-level window, so the Google sign-in can be completed there.
 2. `internal/hrms`: connect, login loop, `ensureMonth`, `tagRows`, fill, verify, inspect.
 3. `--timesheet fill|read|inspect --month YYYY-MM [--dates] [--dry-run] [--overwrite]` CLI.
 4. Fixture test: `httptest` serves a fake HRMS page (month and year dropdowns, dated rows with textareas, auto-save to `localStorage`) and a headless chromedp run fills and checks it.
@@ -211,6 +217,6 @@ New `config.Config` fields with defaults. Old `config.json` files still load bec
 
 ## Risks and open questions
 - **Statuses outside the agent's Space.** Only `space_chat_id` is read for now. Statuses posted in another Space (for example a project group) are missed, and those days show up as gaps to fill with `timesheet DD-Mon: …`. If this turns out to be common, add an optional `timesheet_source_space_ids` list later.
-- **Chrome from the background worker.** Phase 2 step 1 checks this before anything else is built on it.
+- **Chrome from the background worker.** Checked (Phase 2 step 1): the window is visible. Note that **Stop Agent** ends the worker's process tree, which also closes that Chrome window; the HRMS login is kept in the profile folder either way.
 - **HRMS page changes.** All selectors are in one file, and `--timesheet inspect` gives the same debugging help as today.
 - **Rule-based wording quality.** Covered by a `preview` fill, manual day entries, and golden tests built from real data.
