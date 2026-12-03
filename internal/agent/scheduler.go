@@ -256,15 +256,24 @@ func (s *Scheduler) processIncoming(ctx context.Context, localNow time.Time, msg
 			if isWorking, ok := status.ParseWorkingDayReply(text); ok {
 				s.state.WorkingDayConfirmed = true
 				s.state.NextDayPaused = !isWorking
-				ack := "Confirmed: tomorrow is a working day. Scheduled status reminders will continue."
+				dayWord := "tomorrow"
+				if s.state.MorningReaskSent {
+					dayWord = "today"
+				}
+				ack := fmt.Sprintf("Confirmed: %s is a working day. Scheduled status reminders will continue.", dayWord)
 				if !isWorking {
-					ack = "Confirmed: tomorrow is marked as a non-working day. Status reminders will be paused tomorrow, and I will check in after 6:30 PM tomorrow."
+					ack = fmt.Sprintf("Confirmed: %s is marked as a non-working day. Status reminders will be paused, and I will check in after 6:30 PM.", dayWord)
 				}
 				if err := s.sendAndTrack(ctx, ack); err != nil {
 					return err
 				}
 				continue
 			}
+		}
+
+		// Never treat a bare Yes/No reply as a task pointer.
+		if _, isYesNo := status.ParseWorkingDayReply(text); isYesNo {
+			continue
 		}
 
 		if s.state.PausedToday {
