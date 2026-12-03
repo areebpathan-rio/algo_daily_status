@@ -20,8 +20,10 @@ import (
 	"algo-daily-status/internal/agent"
 	"algo-daily-status/internal/chat"
 	"algo-daily-status/internal/config"
+	"algo-daily-status/internal/hrms"
 	"algo-daily-status/internal/oauth"
 	"algo-daily-status/internal/status"
+	"algo-daily-status/internal/timesheet"
 )
 
 //go:embed index.html
@@ -131,6 +133,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 		incoming.HistoryFile = config.ResolvePath(s.baseDir, defaultOr(incoming.HistoryFile, "ALGO_Daily_Status_History.md"))
 		incoming.TokenFile = config.ResolvePath(s.baseDir, defaultOr(incoming.TokenFile, "token.json"))
 		incoming.LogLocation = config.ResolvePath(s.baseDir, defaultOr(incoming.LogLocation, "logs"))
+		incoming.ResolveTimesheetPaths(s.baseDir)
 		if err := incoming.Validate(true); err != nil {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 			return
@@ -369,6 +372,14 @@ func BuildScheduler(cfg config.Config, logger *slog.Logger) (*agent.Scheduler, e
 	if err != nil {
 		return nil, fmt.Errorf("init scheduler: %w", err)
 	}
+	sched.SetStatusLogDir(cfg.StatusLogDir)
+	if cfg.TimesheetEnabled {
+		svc, err := BuildTimesheetService(cfg, chatClient, logger)
+		if err != nil {
+			return nil, fmt.Errorf("init timesheet: %w", err)
+		}
+		sched.SetTimesheet(svc)
+	}
 	mh, mm, _ := config.ParseHHMM(cfg.MorningTime)
 	nh, nm, _ := config.ParseHHMM(cfg.NoonTime)
 	eh, em, _ := config.ParseHHMM(cfg.EODTime)
@@ -390,9 +401,54 @@ func BuildScheduler(cfg config.Config, logger *slog.Logger) (*agent.Scheduler, e
 	return sched, nil
 }
 
+// BuildTimesheetService wires the collector, the activity store and the HRMS driver.
+// chatClient may be nil (no Google Chat source).
+func BuildTimesheetService(cfg config.Config, chatClient timesheet.MessageSource, logger *slog.Logger) (*timesheet.Service, error) {
+	driver, err := BuildHRMSDriver(cfg, logger)
+	if err != nil {
+		return nil, err
+	}
+	return &timesheet.Service{
+		Collector: &timesheet.Collector{
+			StatusLogDir: cfg.StatusLogDir,
+			HistoryFile:  cfg.HistoryFile,
+			Chat:         chatClient,
+			SpaceID:      cfg.SpaceID,
+			Loc:          cfg.Location,
+			IsAgentText:  agent.IsAgentText,
+		},
+		Store:  timesheet.Store{Dir: cfg.TimesheetDir},
+		Filler: driver,
+		Loc:    cfg.Location,
+	}, nil
+}
+
+// BuildHRMSDriver returns the Chrome driver for the HRMS timesheet.
+func BuildHRMSDriver(cfg config.Config, logger *slog.Logger) (*hrms.Driver, error) {
+	return hrms.New(hrms.Config{
+		HRMSURL:      cfg.HRMSURL,
+		Email:        cfg.EffectiveHRMSEmail(),
+		TimesheetURL: cfg.HRMSTimesheetURL,
+		URLFile:      filepath.Join(cfg.TimesheetDir, "hrms.local.json"),
+		ChromePath:   cfg.ChromePath,
+		ProfileDir:   cfg.HRMSProfileDir,
+		DebugPort:    cfg.HRMSDebugPort,
+		LoginTimeout: time.Duration(cfg.HRMSLoginTimeoutSec) * time.Second,
+		SaveDelay:    time.Duration(cfg.HRMSSaveDelayMS) * time.Millisecond,
+		DebugDir:     filepath.Join(filepath.Dir(cfg.HRMSProfileDir), "hrms-debug"),
+		Logger:       logger,
+	})
+}
+
 // RunLoop executes initial and periodic scheduler ticks until ctx is cancelled.
 func RunLoop(ctx context.Context, sched *agent.Scheduler, pollInterval time.Duration, logger *slog.Logger) {
-	if err := sched.Tick(ctx, time.Now()); err != nil {
+	RunLoopAt(ctx, sched, pollInterval, 0, logger)
+}
+
+// RunLoopAt is RunLoop with a clock offset, used by --start-at to simulate a time of day.
+func RunLoopAt(ctx context.Context, sched *agent.Scheduler, pollInterval, offset time.Duration, logger *slog.Logger) {
+	sched.SetJobParent(ctx)
+	if err := sched.Tick(ctx, time.Now().Add(offset)); err != nil {
 		logger.Error("initial tick failed", "err", err)
 	}
 	ticker := time.NewTicker(pollInterval)
@@ -404,7 +460,7 @@ func RunLoop(ctx context.Context, sched *agent.Scheduler, pollInterval time.Dura
 			return
 		case now := <-ticker.C:
 			tickCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
-			if err := sched.Tick(tickCtx, now); err != nil {
+			if err := sched.Tick(tickCtx, now.Add(offset)); err != nil {
 				logger.Error("tick failed", "err", err)
 			}
 			cancel()

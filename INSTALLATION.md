@@ -73,6 +73,7 @@ This guide walks a new user from zero to a running portable `status-agent.exe` o
      - **Enable**: Keeps the agent running in Task Manager even after you close the UI.
      - **Disable**: Runs the agent only while the UI tab is open and stops when closed.
    - **Log Location**: Folder where `status-agent.log` will be saved (default `<exe-folder>\logs`).
+   - **HRMS Timesheet** *(optional, see Step 8)*: keep the defaults. Set **HRMS Login Email** only if it differs from your Email ID, and **Chrome Path** only if Chrome is installed somewhere unusual.
 5. Click **Save Configuration** (writes `config.json` next to `status-agent.exe`).
 6. Click **Authorize OAuth Token**, sign in with your Google account in the new tab, and click **Allow**. Wait until **Token ready** appears.
 
@@ -106,6 +107,22 @@ This guide walks a new user from zero to a running portable `status-agent.exe` o
 
 ---
 
+## Step 8: Fill Your HRMS Timesheet from Chat
+
+Requires Google Chrome on this PC. Nothing extra to install.
+
+1. In your status Space, type `fill timesheet for november` (or `fill timesheet for november preview` to see the lines first and reply `Yes` to fill).
+2. The agent replies with one line of activities per day, built from your BOD/NOON/EOD statuses.
+3. A Chrome window opens on your PC with its own profile (`hrms-chrome-profile` next to the EXE). The first time, if Google asks you to sign in, do it in that window; the agent posts a reminder in the chat and waits up to 5 minutes. Later runs reuse the login.
+4. The agent fills only the empty **Activities** boxes, reloads the page to confirm, and posts a summary:
+   - days that already had different text are left alone; send `fill timesheet for november overwrite 07-Nov` to replace them;
+   - days in HRMS with no status are listed; reply `timesheet 10-Nov: <what you did>` or `timesheet 10-Nov: Leave`, then fill again.
+5. Pressing **Submit Timesheet for Approval** in HRMS is left to you.
+
+Activities are saved in `timesheets\<year>\<MM-Month>\activities.json` (same format as timesheet-sync). Type `timesheet status` to see the last run, or `cancel timesheet` to stop.
+
+---
+
 ## Optional: Building from Source & CLI Flags
 
 ```powershell
@@ -117,3 +134,7 @@ go build -o status-agent.exe ./cmd/status-agent
 - `.\status-agent.exe --worker` — Runs the headless worker directly using `config.json` (or `.env`).
 - `.\status-agent.exe --auth` — Runs the OAuth sign-in flow in the terminal.
 - `.\status-agent.exe --start-at HH:MM --state test_state.json` — Runs with a simulated clock for testing.
+- `.\status-agent.exe --timesheet preview --month 2026-11` — Prints the activity lines for a month without touching HRMS.
+- `.\status-agent.exe --timesheet fill --month 2026-11 [--dates 2026-11-02,2026-11-03] [--overwrite] [--dry-run]` — Fills HRMS from the command line.
+- `.\status-agent.exe --timesheet read --month 2026-11` — Shows what is in each day's Activities box in HRMS.
+- `.\status-agent.exe --timesheet open` / `inspect` — Opens HRMS in the timesheet Chrome window / saves the page structure to `hrms-debug\` if HRMS's layout changes.

@@ -146,6 +146,78 @@ func (c *GoogleChatClient) ListMessages(ctx context.Context, spaceID string, pag
 	return out, nil
 }
 
+const (
+	rangePageSize = 1000
+	maxRangePages = 50
+)
+
+// ListMessagesRange returns every message created in [from, to) in the Space, oldest
+// first, following all result pages.
+func (c *GoogleChatClient) ListMessagesRange(ctx context.Context, spaceID string, from, to time.Time) ([]Message, error) {
+	if !strings.HasPrefix(spaceID, "spaces/") {
+		return nil, fmt.Errorf("invalid spaceID %q", spaceID)
+	}
+	filter := fmt.Sprintf(`createTime >= "%s" AND createTime < "%s"`, from.Format(time.RFC3339), to.Format(time.RFC3339))
+
+	var out []Message
+	pageToken := ""
+	for page := 0; page < maxRangePages; page++ {
+		token, err := c.tokens.AccessToken(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("get access token: %w", err)
+		}
+		u, err := url.Parse(fmt.Sprintf("%s/%s/messages", c.baseURL, spaceID))
+		if err != nil {
+			return nil, fmt.Errorf("parse chat url: %w", err)
+		}
+		q := u.Query()
+		q.Set("pageSize", strconv.Itoa(rangePageSize))
+		q.Set("orderBy", "createTime asc")
+		q.Set("filter", filter)
+		if pageToken != "" {
+			q.Set("pageToken", pageToken)
+		}
+		u.RawQuery = q.Encode()
+
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+		if err != nil {
+			return nil, fmt.Errorf("build list request: %w", err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := c.httpClient.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("list messages: %w", err)
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes*8))
+		resp.Body.Close()
+		if err != nil {
+			return nil, fmt.Errorf("read list response: %w", err)
+		}
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return nil, fmt.Errorf("google chat list error (%d): %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		}
+		var parsed struct {
+			Messages      []apiMessage `json:"messages"`
+			NextPageToken string       `json:"nextPageToken"`
+		}
+		if err := json.Unmarshal(body, &parsed); err != nil {
+			return nil, fmt.Errorf("decode list response: %w", err)
+		}
+		for _, m := range parsed.Messages {
+			ts, err := time.Parse(time.RFC3339Nano, m.CreateTime)
+			if err != nil {
+				continue
+			}
+			out = append(out, Message{Name: m.Name, Text: m.Text, CreateTime: ts, SenderName: m.Sender.Name, SenderType: m.Sender.Type})
+		}
+		if parsed.NextPageToken == "" {
+			return out, nil
+		}
+		pageToken = parsed.NextPageToken
+	}
+	return out, fmt.Errorf("stopped after %d pages of messages", maxRangePages)
+}
+
 // SendMessage posts a text message to the specified Google Chat Space.
 func (c *GoogleChatClient) SendMessage(ctx context.Context, spaceID string, text string) (Message, error) {
 	if !strings.HasPrefix(spaceID, "spaces/") {

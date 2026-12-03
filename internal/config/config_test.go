@@ -116,3 +116,37 @@ func TestMigrateLegacyHistory(t *testing.T) {
 		t.Fatal("expected custom history path to be left alone")
 	}
 }
+
+func TestTimesheetConfigDefaultsAndValidation(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	// An older config.json without any timesheet keys still loads, with defaults.
+	if err := os.WriteFile(path, []byte(`{"email_id":"me@algorisys.com","timezone":"Asia/Kolkata"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadJSON(path, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.TimesheetEnabled || cfg.HRMSURL != defaultHRMSURL || cfg.HRMSDebugPort != defaultHRMSDebugPort ||
+		cfg.HRMSLoginTimeoutSec != 300 || cfg.HRMSSaveDelayMS != 1500 {
+		t.Fatalf("defaults not applied: %+v", cfg)
+	}
+	if cfg.TimesheetDir != filepath.Join(dir, "timesheets") || cfg.HRMSProfileDir != filepath.Join(dir, "hrms-chrome-profile") || cfg.StatusLogDir != filepath.Join(dir, "status-log") {
+		t.Fatalf("paths not resolved: %s %s %s", cfg.TimesheetDir, cfg.HRMSProfileDir, cfg.StatusLogDir)
+	}
+	if cfg.EffectiveHRMSEmail() != "me@algorisys.com" {
+		t.Fatalf("HRMS email should fall back to email_id, got %q", cfg.EffectiveHRMSEmail())
+	}
+
+	bad := Default(dir)
+	bad.HRMSDebugPort = 80
+	if err := bad.Validate(false); err == nil {
+		t.Fatal("expected an error for a privileged debug port")
+	}
+	bad = Default(dir)
+	bad.HRMSURL = "hrms.algorisys.com"
+	if err := bad.Validate(false); err == nil {
+		t.Fatal("expected an error for an HRMS URL without a scheme")
+	}
+}

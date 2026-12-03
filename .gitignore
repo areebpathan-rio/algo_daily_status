@@ -10,3 +10,9 @@ ALGO_Daily_Status_History.md
 IFB_Daily_Status_History.md
 *.exe
 tmp/
+
+# Timesheet fill: personal data and the HRMS Chrome login
+timesheets/
+status-log/
+hrms-chrome-profile/
+hrms-debug/

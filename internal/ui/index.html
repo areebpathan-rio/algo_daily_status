@@ -207,6 +207,60 @@
         </div>
       </div>
 
+      <div class="card">
+        <h2>HRMS Timesheet</h2>
+        <p style="margin:0 0 12px;color:var(--muted);font-size:0.85rem;">
+          Type <code>fill timesheet for november</code> in your Space (add <code>preview</code> to check the lines first).
+          The agent turns your BOD/NOON/EOD statuses into short activities and fills the HRMS timesheet in a Chrome window on this PC.
+          It never submits the timesheet and never asks for a password.
+        </p>
+        <div class="grid">
+          <div>
+            <label>Timesheet Commands</label>
+            <div class="row-checks">
+              <label class="chk"><input type="radio" name="ts_enabled" value="yes" /> Enabled</label>
+              <label class="chk"><input type="radio" name="ts_enabled" value="no" /> Disabled</label>
+            </div>
+          </div>
+          <div>
+            <label for="hrms_url">HRMS URL</label>
+            <input id="hrms_url" type="url" placeholder="https://hrms.algorisys.com" />
+          </div>
+          <div>
+            <label for="hrms_email">HRMS Login Email (defaults to Email ID)</label>
+            <input id="hrms_email" type="email" placeholder="you@algorisys.com" />
+          </div>
+          <div>
+            <label for="hrms_timesheet_url">Timesheet Page URL (optional, found automatically)</label>
+            <input id="hrms_timesheet_url" type="url" placeholder="https://hrms.algorisys.com/timesheet/..." />
+          </div>
+          <div>
+            <label for="chrome_path">Chrome Path (optional, auto-detected)</label>
+            <input id="chrome_path" type="text" placeholder="C:\Program Files\Google\Chrome\Application\chrome.exe" />
+          </div>
+          <div>
+            <label for="hrms_profile_dir">Chrome Profile Folder (keeps the HRMS login)</label>
+            <input id="hrms_profile_dir" type="text" />
+          </div>
+          <div>
+            <label for="timesheet_dir">Timesheet Activities Folder</label>
+            <input id="timesheet_dir" type="text" />
+          </div>
+          <div>
+            <label for="hrms_debug_port">Chrome Debug Port</label>
+            <input id="hrms_debug_port" type="number" min="1024" max="65535" />
+          </div>
+          <div>
+            <label for="hrms_login_timeout_sec">Sign-in Wait (seconds)</label>
+            <input id="hrms_login_timeout_sec" type="number" min="10" max="1800" />
+          </div>
+          <div>
+            <label for="hrms_save_delay_ms">Save Delay per Day (ms)</label>
+            <input id="hrms_save_delay_ms" type="number" min="100" max="30000" />
+          </div>
+        </div>
+      </div>
+
       <div class="actions">
         <button type="submit">Save Configuration</button>
         <button type="button" class="ok" id="startBtn">Save &amp; Start Agent</button>
@@ -253,11 +307,16 @@
       el.className = 'msg ' + (isErr ? 'error' : 'success');
     }
 
+    // Settings the form does not show (state file, history file, poll interval, ...) are
+    // sent back unchanged so saving never resets them.
+    let loadedConfig = {};
+
     function readForm() {
       const prio = (prioBoxes.find(b => b.checked) || { value: 'M' }).value;
       const askNext = document.querySelector('input[name="ask_next"]:checked')?.value === 'yes';
       const bgRun = document.querySelector('input[name="bg_run"]:checked')?.value === 'enable';
       return {
+        ...loadedConfig,
         name: document.getElementById('name').value,
         email_id: document.getElementById('email_id').value,
         oauth_client_id: document.getElementById('oauth_client_id').value,
@@ -276,11 +335,22 @@
         task_default_priority: prio,
         ask_for_next_day_schedule: askNext,
         background_run: bgRun,
-        log_location: document.getElementById('log_location').value
+        log_location: document.getElementById('log_location').value,
+        timesheet_enabled: document.querySelector('input[name="ts_enabled"]:checked')?.value !== 'no',
+        hrms_url: document.getElementById('hrms_url').value,
+        hrms_email: document.getElementById('hrms_email').value,
+        hrms_timesheet_url: document.getElementById('hrms_timesheet_url').value,
+        chrome_path: document.getElementById('chrome_path').value,
+        hrms_profile_dir: document.getElementById('hrms_profile_dir').value,
+        timesheet_dir: document.getElementById('timesheet_dir').value,
+        hrms_debug_port: Number(document.getElementById('hrms_debug_port').value) || 0,
+        hrms_login_timeout_sec: Number(document.getElementById('hrms_login_timeout_sec').value) || 0,
+        hrms_save_delay_ms: Number(document.getElementById('hrms_save_delay_ms').value) || 0
       };
     }
 
     function fillForm(c) {
+      loadedConfig = { ...c };
       document.getElementById('name').value = c.name || '';
       document.getElementById('email_id').value = c.email_id || '';
       document.getElementById('oauth_client_id').value = c.oauth_client_id || '';
@@ -300,6 +370,16 @@
       document.querySelector(`input[name="ask_next"][value="${c.ask_for_next_day_schedule ? 'yes' : 'no'}"]`).checked = true;
       document.querySelector(`input[name="bg_run"][value="${c.background_run ? 'enable' : 'disable'}"]`).checked = true;
       document.getElementById('log_location').value = c.log_location || '';
+      document.querySelector(`input[name="ts_enabled"][value="${c.timesheet_enabled === false ? 'no' : 'yes'}"]`).checked = true;
+      document.getElementById('hrms_url').value = c.hrms_url || 'https://hrms.algorisys.com';
+      document.getElementById('hrms_email').value = c.hrms_email || '';
+      document.getElementById('hrms_timesheet_url').value = c.hrms_timesheet_url || '';
+      document.getElementById('chrome_path').value = c.chrome_path || '';
+      document.getElementById('hrms_profile_dir').value = c.hrms_profile_dir || '';
+      document.getElementById('timesheet_dir').value = c.timesheet_dir || '';
+      document.getElementById('hrms_debug_port').value = c.hrms_debug_port || 9333;
+      document.getElementById('hrms_login_timeout_sec').value = c.hrms_login_timeout_sec || 300;
+      document.getElementById('hrms_save_delay_ms').value = c.hrms_save_delay_ms || 1500;
     }
 
     async function saveConfig() {
@@ -310,6 +390,7 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to save');
+      loadedConfig = { ...data };
       return data;
     }
 
