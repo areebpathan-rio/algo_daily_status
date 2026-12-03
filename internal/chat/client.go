@@ -157,7 +157,11 @@ func (c *GoogleChatClient) ListMessagesRange(ctx context.Context, spaceID string
 	if !strings.HasPrefix(spaceID, "spaces/") {
 		return nil, fmt.Errorf("invalid spaceID %q", spaceID)
 	}
-	filter := fmt.Sprintf(`createTime >= "%s" AND createTime < "%s"`, from.Format(time.RFC3339), to.Format(time.RFC3339))
+	// The API accepts only > and < on createTime (no >= or <=), with RFC-3339 timestamps.
+	if now := time.Now().Add(time.Minute); to.After(now) {
+		to = now
+	}
+	filter := fmt.Sprintf(`createTime > "%s" AND createTime < "%s"`, from.Add(-time.Second).Format(time.RFC3339), to.Format(time.RFC3339))
 
 	var out []Message
 	pageToken := ""
@@ -194,7 +198,7 @@ func (c *GoogleChatClient) ListMessagesRange(ctx context.Context, spaceID string
 			return nil, fmt.Errorf("read list response: %w", err)
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			return nil, fmt.Errorf("google chat list error (%d): %s", resp.StatusCode, strings.TrimSpace(string(body)))
+			return nil, fmt.Errorf("google chat list error (%d): %s", resp.StatusCode, apiErrorMessage(body))
 		}
 		var parsed struct {
 			Messages      []apiMessage `json:"messages"`
@@ -285,4 +289,21 @@ func (c *GoogleChatClient) SendMessage(ctx context.Context, spaceID string, text
 		SenderName: created.Sender.Name,
 		SenderType: created.Sender.Type,
 	}, nil
+}
+
+// apiErrorMessage returns the "message" of a Google API error body, or the trimmed body.
+func apiErrorMessage(body []byte) string {
+	var e struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &e) == nil && e.Error.Message != "" {
+		return e.Error.Message
+	}
+	msg := strings.TrimSpace(string(body))
+	if len(msg) > 300 {
+		msg = msg[:300] + "…"
+	}
+	return msg
 }

@@ -23,7 +23,13 @@ func TestListMessagesRangeFollowsPagesAndFilters(t *testing.T) {
 		if !strings.HasSuffix(r.URL.Path, "/spaces/AAA/messages") {
 			t.Errorf("path = %s", r.URL.Path)
 		}
-		filters = append(filters, r.URL.Query().Get("filter"))
+		f := r.URL.Query().Get("filter")
+		if strings.Contains(f, ">=") || strings.Contains(f, "<=") {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"code":400,"message":"Invalid filter query: ` + f + `","status":"INVALID_ARGUMENT"}}`))
+			return
+		}
+		filters = append(filters, f)
 		resp := map[string]any{}
 		switch r.URL.Query().Get("pageToken") {
 		case "":
@@ -47,8 +53,31 @@ func TestListMessagesRangeFollowsPagesAndFilters(t *testing.T) {
 	if len(msgs) != 2 || msgs[0].Text != "one" || msgs[1].SenderType != "BOT" || msgs[0].SenderName != "users/1" {
 		t.Fatalf("msgs = %+v", msgs)
 	}
-	want := `createTime >= "2026-11-01T00:00:00+05:30" AND createTime < "2026-12-01T00:00:00+05:30"`
+	want := `createTime > "2026-10-31T23:59:59+05:30" AND createTime < "2026-12-01T00:00:00+05:30"`
 	if len(filters) != 2 || filters[0] != want {
 		t.Fatalf("filters = %q", filters)
+	}
+}
+
+func TestListMessagesRangeCapsFutureEndAndShortensErrors(t *testing.T) {
+	var filter string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		filter = r.URL.Query().Get("filter")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":{"code":400,"message":"Invalid filter query","status":"INVALID_ARGUMENT","details":[{"links":[]}]}}`))
+	}))
+	defer srv.Close()
+	c, _ := NewGoogleChatClient(staticToken{})
+	c.baseURL = srv.URL
+	from := time.Now().AddDate(0, 0, -3)
+	_, err := c.ListMessagesRange(context.Background(), "spaces/AAA", from, from.AddDate(1, 0, 0))
+	if err == nil || err.Error() != "google chat list error (400): Invalid filter query" {
+		t.Fatalf("err = %v", err)
+	}
+	parts := strings.Split(filter, `"`) // createTime > "A" AND createTime < "B"
+	end := parts[len(parts)-2]
+	ts, perr := time.Parse(time.RFC3339, end)
+	if perr != nil || ts.After(time.Now().Add(2*time.Minute)) {
+		t.Fatalf("end of range not capped to now: %q", filter)
 	}
 }
