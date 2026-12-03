@@ -13,9 +13,9 @@ import (
 	"syscall"
 	"time"
 
-	"ifb-daily-status/internal/config"
-	"ifb-daily-status/internal/oauth"
-	"ifb-daily-status/internal/ui"
+	"algo-daily-status/internal/config"
+	"algo-daily-status/internal/oauth"
+	"algo-daily-status/internal/ui"
 )
 
 func main() {

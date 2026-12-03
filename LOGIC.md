@@ -1,6 +1,6 @@
-# IFB Daily Status Agent — Implemented Logic
+# ALGO Daily Status Agent — Implemented Logic
 
-This document lists every rule and workflow implemented in the Go status agent (`D:\IFB Setu\IFB_daily_status`).
+This document lists every rule and workflow implemented in the Go status agent (this repository).
 
 ---
 
@@ -56,7 +56,7 @@ This document lists every rule and workflow implemented in the Go status agent (
   - `NW (New Work Completed):` lists tasks added during the day.
   - `CF (Carry Forward):` automatically lists all tasks not marked `CMP` or `CAN`.
   - Includes `BLK (Blockers):` and `Tomorrow's Focus:`.
-- **History Persistence (`AppendHistory`)**: Appends every finalized `BOD`, `NOON`, and `EOD` block under `## DD-MMM-YYYY` in `IFB_Daily_Status_History.md`.
+- **History Persistence (`AppendHistory`)**: Appends every finalized `BOD`, `NOON`, and `EOD` block under `## DD-MMM-YYYY` in `ALGO_Daily_Status_History.md`.
 
 ---
 
@@ -67,7 +67,7 @@ This document lists every rule and workflow implemented in the Go status agent (
 - **09:30 AM Working-Day Follow-up**: If the previous evening's working-day question was not answered, asks again at `09:30 AM` before BOD.
 - **BOD Window (10:00 AM – 10:30 AM)**:
   - Sends reminders at `10:00`, `10:10`, `10:20`, and `10:30 AM` until you reply with task pointers.
-  - Each reminder includes the previous day's `Carry Forward` items (from `state.json` or `IFB_Daily_Status_History.md`).
+  - Each reminder includes the previous day's `Carry Forward` items (from `state.json` or `ALGO_Daily_Status_History.md`).
   - Stops reminders immediately once pointers are received and posts + logs the BOD status.
 - **Pre-Post Open Task Completion Check**:
   - Before posting **NOON** or **EOD** from new pointers, if a previously open `IP` task was not explicitly given a final status in the new pointers, the agent asks:

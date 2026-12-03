@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"ifb-daily-status/internal/chat"
-	"ifb-daily-status/internal/status"
+	"algo-daily-status/internal/chat"
+	"algo-daily-status/internal/status"
 )
 
 const (
@@ -81,7 +81,7 @@ type Options struct {
 	AskNextDaySchedule bool
 }
 
-// DefaultOptions returns the standard IFB schedule and parsing options.
+// DefaultOptions returns the standard ALGO schedule and parsing options.
 func DefaultOptions() Options {
 	return Options{
 		MorningHour:        bodStartHour,

@@ -16,7 +16,7 @@ import (
 const (
 	defaultTokenFile       = "token.json"
 	defaultStateFile       = "state.json"
-	defaultHistoryFile     = "IFB_Daily_Status_History.md"
+	defaultHistoryFile     = "ALGO_Daily_Status_History.md"
 	defaultLogDir          = "logs"
 	defaultTimezone        = "Asia/Kolkata"
 	defaultMorningTime     = "10:00"
@@ -213,6 +213,29 @@ func (c *Config) Validate(requireCredentials bool) error {
 	}
 
 	return nil
+}
+
+// legacyHistoryFile is the history file name used before the IFB -> ALGO rename.
+const legacyHistoryFile = "IFB_Daily_Status_History.md"
+
+// MigrateLegacyHistory renames a pre-rename IFB_Daily_Status_History.md in the same folder to the
+// default ALGO name, so carry-forward history survives the upgrade. It only acts when historyPath
+// uses the default name and does not exist yet. It reports whether a file was renamed.
+func MigrateLegacyHistory(historyPath string) (bool, error) {
+	if filepath.Base(historyPath) != defaultHistoryFile {
+		return false, nil
+	}
+	if _, err := os.Stat(historyPath); err == nil || !errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	legacy := filepath.Join(filepath.Dir(historyPath), legacyHistoryFile)
+	if _, err := os.Stat(legacy); err != nil {
+		return false, nil
+	}
+	if err := os.Rename(legacy, historyPath); err != nil {
+		return false, fmt.Errorf("rename %s to %s: %w", legacy, historyPath, err)
+	}
+	return true, nil
 }
 
 // ParseHHMM parses a 24-hour "HH:MM" time string.

@@ -17,11 +17,11 @@ import (
 	"sync"
 	"time"
 
-	"ifb-daily-status/internal/agent"
-	"ifb-daily-status/internal/chat"
-	"ifb-daily-status/internal/config"
-	"ifb-daily-status/internal/oauth"
-	"ifb-daily-status/internal/status"
+	"algo-daily-status/internal/agent"
+	"algo-daily-status/internal/chat"
+	"algo-daily-status/internal/config"
+	"algo-daily-status/internal/oauth"
+	"algo-daily-status/internal/status"
 )
 
 //go:embed index.html
@@ -128,7 +128,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		incoming.StateFile = config.ResolvePath(s.baseDir, defaultOr(incoming.StateFile, "state.json"))
-		incoming.HistoryFile = config.ResolvePath(s.baseDir, defaultOr(incoming.HistoryFile, "IFB_Daily_Status_History.md"))
+		incoming.HistoryFile = config.ResolvePath(s.baseDir, defaultOr(incoming.HistoryFile, "ALGO_Daily_Status_History.md"))
 		incoming.TokenFile = config.ResolvePath(s.baseDir, defaultOr(incoming.TokenFile, "token.json"))
 		incoming.LogLocation = config.ResolvePath(s.baseDir, defaultOr(incoming.LogLocation, "logs"))
 		if err := incoming.Validate(true); err != nil {
@@ -359,6 +359,11 @@ func BuildScheduler(cfg config.Config, logger *slog.Logger) (*agent.Scheduler, e
 	}
 	if cfg.WebhookURL != "" {
 		chatClient.SetWebhookURL(cfg.WebhookURL)
+	}
+	if moved, err := config.MigrateLegacyHistory(cfg.HistoryFile); err != nil {
+		logger.Warn("could not migrate legacy history file", "err", err)
+	} else if moved {
+		logger.Info("renamed legacy IFB history file", "history_file", cfg.HistoryFile)
 	}
 	sched, err := agent.NewScheduler(chatClient, cfg.SpaceID, cfg.StateFile, cfg.HistoryFile, cfg.Location, logger)
 	if err != nil {
