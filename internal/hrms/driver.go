@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chromedp/cdproto/browser"
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/cdproto/page"
@@ -173,11 +174,36 @@ func (d *Driver) open(ctx context.Context) (*session, error) {
 		cleanupAll()
 		return nil, fmt.Errorf("attach to the HRMS tab: %w", err)
 	}
-	_ = chromedp.Do(tctx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
-		_, err := cdp.Call(ctx, t, page.BringToFront, cdp.Empty{})
+	d.showWindow(tctx, false)
+	return &session{ctx: tctx, cleanup: func() { cancelTab(); cleanupAll() }}, nil
+}
+
+// showWindow restores the Chrome window if it is minimized and activates the HRMS tab.
+// With raise, it minimizes and restores the window, which brings it in front of other
+// windows on Windows (a background process may not simply take the focus).
+func (d *Driver) showWindow(ctx context.Context, raise bool) {
+	c, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	err := chromedp.Do(c, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		win, err := cdp.Call(ctx, t, browser.GetWindowForTarget, browser.GetWindowForTargetParams{})
+		if err != nil {
+			return err
+		}
+		if raise {
+			_, _ = cdp.Call(ctx, t, browser.SetWindowBounds, browser.SetWindowBoundsParams{WindowID: win.WindowID, Bounds: &browser.Bounds{WindowState: browser.WindowStateMinimized}})
+			time.Sleep(300 * time.Millisecond)
+		}
+		if raise || (win.Bounds != nil && win.Bounds.WindowState == browser.WindowStateMinimized) {
+			if _, err := cdp.Call(ctx, t, browser.SetWindowBounds, browser.SetWindowBoundsParams{WindowID: win.WindowID, Bounds: &browser.Bounds{WindowState: browser.WindowStateNormal}}); err != nil {
+				return err
+			}
+		}
+		_, err = cdp.Call(ctx, t, page.BringToFront, cdp.Empty{})
 		return err
 	}))
-	return &session{ctx: tctx, cleanup: func() { cancelTab(); cleanupAll() }}, nil
+	if err != nil {
+		d.logf("could not bring the Chrome window to the front", "err", err)
+	}
 }
 
 type targetInfo struct {
@@ -272,8 +298,11 @@ func (d *Driver) timesheetPage(ctx context.Context, notify func(string)) error {
 
 		if !toldUser && (loginForm || strings.Contains(u, "accounts.google.com")) {
 			toldUser = true
-			notify(fmt.Sprintf("%s Please sign in to HRMS with Google in the Chrome window that just opened on your PC. I'm waiting up to %d minutes.",
-				timesheet.MessagePrefix, int(d.cfg.LoginTimeout.Minutes())))
+			d.showWindow(ctx, true)
+			host, _ := os.Hostname()
+			d.logf("waiting for the person to sign in", "url", redactURL(u), "login_form", loginForm, "email_submitted", triedLogin)
+			notify(fmt.Sprintf("%s Please sign in to HRMS with Google in the Chrome window on the PC running the agent (%s). If you don't see it, look for Chrome on that PC's taskbar. I'm waiting up to %d minutes.",
+				timesheet.MessagePrefix, host, int(d.cfg.LoginTimeout.Minutes())))
 		}
 		if err := sleepCtx(ctx, 2*time.Second); err != nil {
 			return err
@@ -610,3 +639,11 @@ func jsString(s string) string {
 }
 
 type targetID = target.ID
+
+// redactURL drops the query string (Google sign-in URLs carry long tokens) for logs.
+func redactURL(raw string) string {
+	if i := strings.IndexAny(raw, "?#"); i >= 0 {
+		return raw[:i]
+	}
+	return raw
+}

@@ -88,6 +88,7 @@ func probe(ctx context.Context, port int) (versionInfo, bool) {
 // the HRMS login is kept.
 func (d *Driver) ensureBrowser(ctx context.Context, startURL string) (string, error) {
 	if v, ok := probe(ctx, d.cfg.DebugPort); ok {
+		d.logf("reusing the Chrome already running on the debug port", "port", d.cfg.DebugPort, "browser", v.Browser)
 		return v.WSURL, nil
 	}
 	exe, err := FindChrome(d.cfg.ChromePath)
@@ -114,6 +115,7 @@ func (d *Driver) ensureBrowser(ctx context.Context, startURL string) (string, er
 		return "", fmt.Errorf("could not start Chrome at %q: %w. Set the right Chrome Path in the agent settings", exe, err)
 	}
 	d.started = cmd.Process
+	d.logf("Chrome started", "pid", cmd.Process.Pid)
 
 	for i := 0; i < 30; i++ {
 		select {
@@ -122,6 +124,7 @@ func (d *Driver) ensureBrowser(ctx context.Context, startURL string) (string, er
 		case <-time.After(time.Second):
 		}
 		if v, ok := probe(ctx, d.cfg.DebugPort); ok {
+			d.logf("Chrome is ready", "browser", v.Browser)
 			return v.WSURL, nil
 		}
 	}
